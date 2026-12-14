@@ -45,6 +45,27 @@ jobs:
     defaults:
       run:
         working-directory: services/inference
+    # The db- and redis-marked tests need real servers at the default URLs in
+    # app/config.py (veriframe:veriframe@localhost:5432, localhost:6379).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: veriframe
+          POSTGRES_PASSWORD: veriframe
+          POSTGRES_DB: veriframe
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U veriframe"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -53,8 +74,13 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Install PyTorch (CPU build)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: System libraries for mediapipe
+        # mediapipe imports libEGL at load time; the runner image doesn't ship it.
+        working-directory: .
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgles2
+
+      - name: Install PyTorch and torchvision (CPU build)
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install service
         run: pip install -e ".[dev,eval]"
